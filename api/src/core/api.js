@@ -375,7 +375,7 @@ export const runAPI = async (express, app, __dirname, isPrimary = true) => {
             APIKeys.setup(env.apiKeyURL);
         }
 
-        if (env.cookiePath) {
+        if (env.cookiePath || env.cookieData) {
             Cookies.setup(env.cookiePath);
         }
 

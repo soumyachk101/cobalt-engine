@@ -32,10 +32,23 @@ function writeChanges(cookiePath) {
     })
 }
 
+const loadCookieData = async (cookiePath) => {
+    // COOKIES_JSON env var takes priority: raw JSON or base64-encoded JSON.
+    // useful on hosts without a persistent filesystem (e.g. railway),
+    // where shipping a cookies.json file isn't possible.
+    const envData = process.env.COOKIES_JSON;
+    if (envData) {
+        const raw = envData.trim().startsWith('{')
+            ? envData
+            : Buffer.from(envData, 'base64').toString('utf8');
+        return JSON.parse(raw);
+    }
+    return JSON.parse(await readFile(cookiePath, 'utf8'));
+}
+
 const setupMain = async (cookiePath) => {
     try {
-        cookies = await readFile(cookiePath, 'utf8');
-        cookies = JSON.parse(cookies);
+        cookies = await loadCookieData(cookiePath);
         for (const serviceName in cookies) {
             if (!VALID_SERVICES.has(serviceName)) {
                 console.warn(`${Yellow('[!]')} ignoring unknown service in cookie file: ${serviceName}`);
@@ -49,7 +62,9 @@ const setupMain = async (cookiePath) => {
             delete cookies[serviceName];
         }
 
-        if (!intervalId) {
+        // rotated cookie values can only be persisted back to a file;
+        // with COOKIES_JSON they're kept in memory until restart
+        if (!intervalId && cookiePath && !process.env.COOKIES_JSON) {
             intervalId = setInterval(() => writeChanges(cookiePath), WRITE_INTERVAL);
         }
 
