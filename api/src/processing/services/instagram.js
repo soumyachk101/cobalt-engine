@@ -15,7 +15,9 @@ const mobileHeaders = {
     "x-ig-app-locale": "en_US",
     "x-ig-device-locale": "en_US",
     "x-ig-mapped-locale": "en_US",
-    "user-agent": "Instagram 275.0.0.27.98 Android (33/13; 280dpi; 720x1423; Xiaomi; Redmi 7; onclite; qcom; en_US; 458229237)",
+    // instagram rejects sessions presented by outdated app versions with
+    // challenge_required/unsupported_version — keep this reasonably current
+    "user-agent": "Instagram 361.0.0.46.88 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; en_US; 674675155)",
     "accept-language": "en-US",
     "x-fb-http-engine": "Liger",
     "x-fb-client-ip": "True",
@@ -144,13 +146,20 @@ export default function instagram(obj) {
             dispatcher
         }).then(r => r.text()).catch(() => {});
 
-        let embedData = JSON.parse(data?.match(/"init",\[\],\[(.*?)\]\],/)[1]);
+        // instagram frequently changes the embed markup; a parse failure here
+        // must not throw, otherwise getPost() aborts before trying the
+        // remaining (cookie/graphql) fallbacks
+        try {
+            let embedData = JSON.parse(data?.match(/"init",\[\],\[(.*?)\]\],/)?.[1]);
 
-        if (!embedData || !embedData?.contextJSON) return false;
+            if (!embedData || !embedData?.contextJSON) return false;
 
-        embedData = JSON.parse(embedData.contextJSON);
+            embedData = JSON.parse(embedData.contextJSON);
 
-        return embedData;
+            return embedData;
+        } catch {
+            return false;
+        }
     }
 
     async function getGQLParams(id, cookie) {
