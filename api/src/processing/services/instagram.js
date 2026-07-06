@@ -423,9 +423,18 @@ export default function instagram(obj) {
     }
 
     async function getPost(id, alwaysProxy) {
+        // login-walled embed/graphql responses mark a reel as video but omit
+        // video_url, leaving only the thumbnail — accepting that data made us
+        // return a jpg for reels instead of trying the remaining methods
+        const degradedVideo = (data) => {
+            const sm = data?.gql_data?.shortcode_media
+                        || data?.gql_data?.xdt_shortcode_media;
+            return !!sm?.is_video && !sm?.video_url;
+        };
         const hasData = (data) => data
                                     && data.gql_data !== null
-                                    && data?.gql_data?.xdt_shortcode_media !== null;
+                                    && data?.gql_data?.xdt_shortcode_media !== null
+                                    && !degradedVideo(data);
         let data, result;
         try {
             const cookie = getCookie('instagram');
