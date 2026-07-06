@@ -17,7 +17,7 @@ const mobileHeaders = {
     "x-ig-mapped-locale": "en_US",
     // instagram rejects sessions presented by outdated app versions with
     // challenge_required/unsupported_version — keep this reasonably current
-    "user-agent": "Instagram 361.0.0.46.88 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; en_US; 674675155)",
+    "user-agent": "Instagram 437.0.0.30.78 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; en_US; 1000540342)",
     "accept-language": "en-US",
     "x-fb-http-engine": "Liger",
     "x-fb-client-ip": "True",
