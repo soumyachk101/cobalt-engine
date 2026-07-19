@@ -32,20 +32,41 @@ function writeChanges(cookiePath) {
     })
 }
 
+// pasted cookie values often carry stray newlines/tabs inside the
+// string literals, which is invalid JSON — collapse them to spaces
+const parseCookieJSON = (raw) => JSON.parse(raw.replace(/[\x00-\x1f]+/g, ' '));
+
 const loadCookieData = async (cookiePath) => {
     // COOKIES_JSON env var takes priority: raw JSON or base64-encoded JSON.
     // useful on hosts without a persistent filesystem (e.g. railway),
     // where shipping a cookies.json file isn't possible.
     const envData = process.env.COOKIES_JSON;
     if (envData) {
-        const raw = envData.trim().startsWith('{')
-            ? envData
-            : Buffer.from(envData, 'base64').toString('utf8');
-        // pasted cookie values often carry stray newlines/tabs inside the
-        // string literals, which is invalid JSON — collapse them to spaces
-        return JSON.parse(raw.replace(/[\x00-\x1f]+/g, ' '));
+        const val = envData.trim();
+        const attempts = [val];
+        // accidental wrapper quotes from shell/dashboard pastes
+        if ((val.startsWith('"') && val.endsWith('"'))
+            || (val.startsWith("'") && val.endsWith("'"))) {
+            attempts.push(val.slice(1, -1).trim());
+        }
+        for (const candidate of attempts) {
+            try {
+                let parsed = parseCookieJSON(candidate);
+                // double-encoded paste: a JSON string containing the JSON object
+                if (typeof parsed === "string") parsed = parseCookieJSON(parsed);
+                return parsed;
+            } catch {}
+        }
+        try {
+            return parseCookieJSON(Buffer.from(val, 'base64').toString('utf8'));
+        } catch {
+            throw new Error(
+                "COOKIES_JSON is neither valid JSON nor base64-encoded JSON "
+                + `(value starts with: ${JSON.stringify(val.slice(0, 16))})`
+            );
+        }
     }
-    return JSON.parse(await readFile(cookiePath, 'utf8'));
+    return parseCookieJSON(await readFile(cookiePath, 'utf8'));
 }
 
 const setupMain = async (cookiePath) => {
