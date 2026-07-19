@@ -32,9 +32,34 @@ function writeChanges(cookiePath) {
     })
 }
 
-// pasted cookie values often carry stray newlines/tabs inside the
-// string literals, which is invalid JSON — collapse them to spaces
-const parseCookieJSON = (raw) => JSON.parse(raw.replace(/[\x00-\x1f]+/g, ' '));
+// pasted cookie values often carry paste artifacts that are invalid JSON:
+// literal newlines/tabs inside string literals, smart quotes from phone
+// keyboards, non-breaking spaces — normalize them all before parsing
+const parseCookieJSON = (raw) => JSON.parse(
+    raw
+        .replace(/[“”]/g, '"')
+        .replace(/ /g, ' ')
+        .replace(/[\x00-\x1f]+/g, ' ')
+);
+
+// tolerant parse of one candidate value: handles accidental wrapper
+// quotes and double-encoded pastes (a JSON string containing the object)
+const tryParseVariants = (val) => {
+    const attempts = [val];
+    if ((val.startsWith('"') && val.endsWith('"'))
+        || (val.startsWith("'") && val.endsWith("'"))) {
+        attempts.push(val.slice(1, -1).trim());
+    }
+    let error;
+    for (const candidate of attempts) {
+        try {
+            let parsed = parseCookieJSON(candidate);
+            if (typeof parsed === "string") parsed = parseCookieJSON(parsed);
+            return { parsed };
+        } catch (e) { error = e; }
+    }
+    return { error };
+}
 
 const loadCookieData = async (cookiePath) => {
     // COOKIES_JSON env var takes priority: raw JSON or base64-encoded JSON.
@@ -43,28 +68,21 @@ const loadCookieData = async (cookiePath) => {
     const envData = process.env.COOKIES_JSON;
     if (envData) {
         const val = envData.trim();
-        const attempts = [val];
-        // accidental wrapper quotes from shell/dashboard pastes
-        if ((val.startsWith('"') && val.endsWith('"'))
-            || (val.startsWith("'") && val.endsWith("'"))) {
-            attempts.push(val.slice(1, -1).trim());
-        }
-        for (const candidate of attempts) {
-            try {
-                let parsed = parseCookieJSON(candidate);
-                // double-encoded paste: a JSON string containing the JSON object
-                if (typeof parsed === "string") parsed = parseCookieJSON(parsed);
-                return parsed;
-            } catch {}
-        }
-        try {
-            return parseCookieJSON(Buffer.from(val, 'base64').toString('utf8'));
-        } catch {
-            throw new Error(
-                "COOKIES_JSON is neither valid JSON nor base64-encoded JSON "
-                + `(value starts with: ${JSON.stringify(val.slice(0, 16))})`
-            );
-        }
+        const direct = tryParseVariants(val);
+        if (direct.parsed) return direct.parsed;
+
+        const decoded = Buffer.from(val, 'base64').toString('utf8').trim();
+        const fromB64 = tryParseVariants(decoded);
+        if (fromB64.parsed) return fromB64.parsed;
+
+        const looksB64 = decoded.startsWith('{') || decoded.startsWith('"');
+        const detail = looksB64
+            ? `base64-decoded but JSON invalid: ${fromB64.error?.message}`
+            : `not valid JSON: ${direct.error?.message}`;
+        throw new Error(
+            `COOKIES_JSON parse failed — ${detail} `
+            + `(value starts with: ${JSON.stringify(val.slice(0, 16))})`
+        );
     }
     return parseCookieJSON(await readFile(cookiePath, 'utf8'));
 }
