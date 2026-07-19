@@ -41,7 +41,9 @@ const loadCookieData = async (cookiePath) => {
         const raw = envData.trim().startsWith('{')
             ? envData
             : Buffer.from(envData, 'base64').toString('utf8');
-        return JSON.parse(raw);
+        // pasted cookie values often carry stray newlines/tabs inside the
+        // string literals, which is invalid JSON — collapse them to spaces
+        return JSON.parse(raw.replace(/[\x00-\x1f]+/g, ' '));
     }
     return JSON.parse(await readFile(cookiePath, 'utf8'));
 }
