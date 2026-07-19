@@ -71,9 +71,14 @@ const loadCookieData = async (cookiePath) => {
         const direct = tryParseVariants(val);
         if (direct.parsed) return direct.parsed;
 
-        const decoded = Buffer.from(val, 'base64').toString('utf8').trim();
-        const fromB64 = tryParseVariants(decoded);
-        if (fromB64.parsed) return fromB64.parsed;
+        // try both standard and url-safe base64 alphabets — node's standard
+        // decoder silently skips '-'/'_' which shifts everything after them
+        let decoded, fromB64;
+        for (const candidate of [val, val.replace(/-/g, '+').replace(/_/g, '/')]) {
+            decoded = Buffer.from(candidate, 'base64').toString('utf8').trim();
+            fromB64 = tryParseVariants(decoded);
+            if (fromB64.parsed) return fromB64.parsed;
+        }
 
         const looksB64 = decoded.startsWith('{') || decoded.startsWith('"');
         const detail = looksB64
