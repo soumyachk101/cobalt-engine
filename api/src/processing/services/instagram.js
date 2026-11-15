@@ -121,7 +121,21 @@ export default function instagram(obj) {
             dispatcher
         }).then(r => r.json()).catch(() => {});
 
-        return oembed?.media_id;
+        if (oembed?.media_id) return oembed.media_id;
+
+        // Fallback: decode shortcode to numeric media_id
+        try {
+            const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+            let bigId = 0n;
+            for (let i = 0; i < id.length; i++) {
+                const idx = BigInt(alphabet.indexOf(id[i]));
+                if (idx === -1n) return null;
+                bigId = bigId * 64n + idx;
+            }
+            return bigId.toString();
+        } catch {
+            return null;
+        }
     }
 
     async function requestMobileApi(mediaId, { cookie, token } = {}) {
